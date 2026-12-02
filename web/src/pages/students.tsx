@@ -27,8 +27,9 @@ import {
   statusLabels,
   streamLabels,
   studentsQuery,
+  supervisorsQuery,
+  type NewStudentInput,
   type Stream,
-  type StudentInput,
   type StudentOverview,
 } from "@/api/client";
 import { AdmissionBadge } from "@/components/checklist";
@@ -247,11 +248,26 @@ function StudentFormDialog({
   student: StudentOverview | null;
   onClose: () => void;
 }) {
+  const user = useCurrentUser();
   const isEditing = student !== null;
-  const [stream, setStream] = useState<Stream>(student?.stream ?? "bachelor");
+  const isChoosingSupervisor = !isEditing && user.role !== "supervisor";
+  const isStreamFixed = user.role === "coordinator";
+  const [stream, setStream] = useState<Stream>(
+    student?.stream ?? user.stream ?? "bachelor",
+  );
+  const [supervisorId, setSupervisorId] = useState<number | null>(null);
+
+  const supervisors = useQuery({
+    ...supervisorsQuery,
+    enabled: isChoosingSupervisor,
+  });
+  const supervisorItems = (supervisors.data ?? []).map((supervisor) => ({
+    value: supervisor.id,
+    label: supervisor.displayName,
+  }));
 
   const save = useMutation({
-    mutationFn: (input: StudentInput) =>
+    mutationFn: (input: NewStudentInput) =>
       student ? api.updateStudent(student.id, input) : api.createStudent(input),
     onSuccess: async (saved) => {
       await refreshStudents(saved.id);
@@ -267,6 +283,7 @@ function StudentFormDialog({
       fullName: String(form.get("fullName")).trim(),
       stream,
       cloneUrl: String(form.get("cloneUrl")).trim(),
+      supervisorId: supervisorId ?? undefined,
     });
   }
 
@@ -302,6 +319,7 @@ function StudentFormDialog({
                 items={streamItems}
                 value={stream}
                 onValueChange={(value) => value && setStream(value)}
+                disabled={isStreamFixed}
               >
                 <SelectTrigger id="stream" className="w-full">
                   <SelectValue />
@@ -317,6 +335,30 @@ function StudentFormDialog({
                 </SelectContent>
               </Select>
             </Field>
+            {isChoosingSupervisor && (
+              <Field>
+                <FieldLabel htmlFor="supervisor">Supervisor</FieldLabel>
+                <Select
+                  items={supervisorItems}
+                  value={supervisorId}
+                  onValueChange={setSupervisorId}
+                  required
+                >
+                  <SelectTrigger id="supervisor" className="w-full">
+                    <SelectValue placeholder="Select a supervisor" />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {supervisorItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="cloneUrl">Clone URL</FieldLabel>
               <Input
@@ -392,8 +434,6 @@ export function SortIcon({ direction }: { direction: false | "asc" | "desc" }) {
 }
 
 export function StudentsPage() {
-  const user = useCurrentUser();
-  const canAddStudents = user.role === "supervisor";
   const [streamFilter, setStreamFilter] = useState<Stream | null>(null);
   const [rapidSeriesFilter, setRapidSeriesFilter] = useState<boolean | null>(
     null,
@@ -437,9 +477,7 @@ export function StudentsPage() {
     practiceFilter !== null;
   const emptyMessage = isFiltered
     ? "No students match the filters."
-    : canAddStudents
-      ? "No students yet. Add the first one to start tracking a thesis repository."
-      : "No students are visible to you yet.";
+    : "No students yet. Add the first one to start tracking a thesis repository.";
 
   return (
     <Card>
@@ -518,12 +556,10 @@ export function StudentsPage() {
               </SelectGroup>
             </SelectContent>
           </Select>
-          {canAddStudents && (
-            <Button onClick={openAddDialog}>
-              <Plus />
-              Add student
-            </Button>
-          )}
+          <Button onClick={openAddDialog}>
+            <Plus />
+            Add student
+          </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

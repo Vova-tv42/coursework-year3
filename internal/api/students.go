@@ -65,6 +65,17 @@ type studentInput struct {
 	CloneURL string `json:"cloneUrl"`
 }
 
+// Supervisors add students for themselves, other roles choose the supervisor
+type newStudentInput struct {
+	studentInput
+	SupervisorID *int64 `json:"supervisorId"`
+}
+
+type supervisorOption struct {
+	ID          int64  `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
 type studentOverview struct {
 	ID             int64        `json:"id"`
 	FullName       string       `json:"fullName"`
@@ -135,9 +146,11 @@ func (s *server) listStudents(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, r, err)
 		return
 	}
+
 	students, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (studentOverview, error) {
 		return scanStudent(row, viewer)
 	})
+
 	if err != nil {
 		writeInternalError(w, r, err)
 		return
@@ -162,6 +175,7 @@ func (s *server) getStudent(w http.ResponseWriter, r *http.Request) {
 		writeStudentNotFound(w)
 		return
 	}
+
 	if err != nil {
 		writeInternalError(w, r, err)
 		return
@@ -172,19 +186,47 @@ func (s *server) getStudent(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createStudent(w http.ResponseWriter, r *http.Request) {
 	viewer := currentUser(r)
-	if viewer.Role != roleSupervisor {
-		writeError(w, http.StatusForbidden, "forbidden", "only supervisors can add students")
-		return
-	}
-
-	var input studentInput
+	var input newStudentInput
 	if !readJSON(w, r, &input) {
 		return
 	}
+
 	input.FullName = strings.TrimSpace(input.FullName)
-	if err := validateStudentInput(input); err != nil {
+	if err := validateStudentInput(input.studentInput); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
 		return
+	}
+
+	isCoordinatorOutsideOwnStream := viewer.Role == roleCoordinator && input.Stream != *viewer.Stream
+	if isCoordinatorOutsideOwnStream {
+		writeError(w, http.StatusForbidden, "forbidden", "coordinators can add students only to their own stream")
+		return
+	}
+
+	supervisorID := viewer.ID
+	if viewer.Role == roleSupervisor {
+		isOtherSupervisorRequested := input.SupervisorID != nil && *input.SupervisorID != viewer.ID
+		if isOtherSupervisorRequested {
+			writeError(w, http.StatusBadRequest, "invalid_input", "supervisors can add students only for themselves")
+			return
+		}
+	} else {
+		if input.SupervisorID == nil {
+			writeError(w, http.StatusBadRequest, "invalid_input", "supervisor is required")
+			return
+		}
+
+		isExistingSupervisor, err := s.isSupervisor(r.Context(), *input.SupervisorID)
+		if err != nil {
+			writeInternalError(w, r, err)
+			return
+		}
+
+		if !isExistingSupervisor {
+			writeError(w, http.StatusBadRequest, "invalid_input", "supervisor not found")
+			return
+		}
+		supervisorID = *input.SupervisorID
 	}
 
 	var studentID int64
@@ -195,7 +237,7 @@ func (s *server) createStudent(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO repositories (student_id, clone_url)
 		SELECT id, $4 FROM new_student
 		RETURNING student_id`,
-		viewer.ID, input.FullName, input.Stream, input.CloneURL).Scan(&studentID)
+		supervisorID, input.FullName, input.Stream, input.CloneURL).Scan(&studentID)
 	if err != nil {
 		writeInternalError(w, r, err)
 		return
@@ -210,6 +252,37 @@ func (s *server) createStudent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, student)
 }
 
+func (s *server) isSupervisor(ctx context.Context, userID int64) (bool, error) {
+	var exists bool
+	err := s.pool.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'supervisor')", userID).Scan(&exists)
+	return exists, err
+}
+
+func (s *server) listSupervisors(w http.ResponseWriter, r *http.Request) {
+	if currentUser(r).Role == roleSupervisor {
+		writeError(w, http.StatusForbidden, "forbidden", "supervisors add students only for themselves")
+		return
+	}
+
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT id, display_name FROM users
+		WHERE role = 'supervisor'
+		ORDER BY display_name COLLATE "uk-UA-x-icu", id`)
+	if err != nil {
+		writeInternalError(w, r, err)
+		return
+	}
+
+	supervisors, err := pgx.CollectRows(rows, pgx.RowToStructByPos[supervisorOption])
+	if err != nil {
+		writeInternalError(w, r, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, supervisors)
+}
+
 func (s *server) updateStudent(w http.ResponseWriter, r *http.Request) {
 	viewer := currentUser(r)
 	studentID, err := strconv.ParseInt(chi.URLParam(r, "studentId"), 10, 64)
@@ -222,6 +295,7 @@ func (s *server) updateStudent(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
+
 	input.FullName = strings.TrimSpace(input.FullName)
 	if err := validateStudentInput(input); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
@@ -242,6 +316,7 @@ func (s *server) updateStudent(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, r, err)
 		return
 	}
+
 	if result.RowsAffected() == 0 {
 		writeStudentNotFound(w)
 		return
@@ -252,10 +327,12 @@ func (s *server) updateStudent(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, r, err)
 		return
 	}
+
 	if err := tx.Commit(r.Context()); err != nil {
 		writeInternalError(w, r, err)
 		return
 	}
+
 	if isCloneURLChanged {
 		s.removeClone(repositoryID)
 	}

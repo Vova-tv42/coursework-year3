@@ -33,6 +33,15 @@ export interface StudentInput {
   cloneUrl: string;
 }
 
+export interface NewStudentInput extends StudentInput {
+  supervisorId?: number;
+}
+
+export interface Supervisor {
+  id: number;
+  displayName: string;
+}
+
 export interface HostingMetadata {
   available: boolean;
   defaultBranch?: string;
@@ -345,12 +354,13 @@ export const api = {
     request<StudentOverview[]>("GET", studentsPath(filters)),
   getStudent: (studentId: string) =>
     request<StudentOverview>("GET", `/students/${studentId}`),
-  createStudent: (input: StudentInput) =>
+  createStudent: (input: NewStudentInput) =>
     request<StudentOverview>("POST", "/students", input),
   updateStudent: (studentId: number, input: StudentInput) =>
     request<StudentOverview>("PUT", `/students/${studentId}`, input),
   deleteStudent: (studentId: number) =>
     request<void>("DELETE", `/students/${studentId}`),
+  listSupervisors: () => request<Supervisor[]>("GET", "/supervisors"),
 
   getRepository: (repositoryId: number) =>
     request<Repository>("GET", `/repos/${repositoryId}`),
@@ -424,6 +434,11 @@ export const studentsQuery = (filters: StudentFilters) =>
     queryKey: ["students", filters],
     queryFn: () => api.listStudents(filters),
   });
+
+export const supervisorsQuery = queryOptions({
+  queryKey: ["supervisors"],
+  queryFn: api.listSupervisors,
+});
 
 export const studentQuery = (studentId: string) =>
   queryOptions({

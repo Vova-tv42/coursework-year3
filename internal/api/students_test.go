@@ -319,15 +319,81 @@ func TestForeignStudentAnswersNotFound(t *testing.T) {
 	require.Equal(t, "Alice", decode[studentOverview](t, response).FullName)
 }
 
-func TestOnlySupervisorsAddStudents(t *testing.T) {
+func newStudentFor(supervisorID *int64, fullName, stream string) newStudentInput {
+	return newStudentInput{
+		studentInput: studentInput{FullName: fullName, Stream: stream, CloneURL: "https://github.com/student/" + fullName + ".git"},
+		SupervisorID: supervisorID,
+	}
+}
+
+func (client *apiClient) currentUserID() int64 {
+	client.t.Helper()
+	response := client.call(http.MethodGet, "/auth/me", nil)
+	require.Equal(client.t, http.StatusOK, response.status, string(response.body))
+	return decode[user](client.t, response).ID
+}
+
+func TestCoordinatorsAndRepoManagersAddStudentsForSupervisors(t *testing.T) {
 	testAPI := newTestAPI(t)
+	anna := testAPI.register("anna", roleSupervisor, nil)
+	annaID := anna.currentUserID()
 	coordinator := testAPI.register("bachelors", roleCoordinator, streamOf("bachelor"))
 	repoManager := testAPI.register("manager", roleRepoManager, nil)
-	input := studentInput{FullName: "Alice", Stream: "bachelor", CloneURL: "https://github.com/a/b.git"}
 
-	requireError(t, coordinator.call(http.MethodPost, "/students", input), http.StatusForbidden, "forbidden")
-	requireError(t, repoManager.call(http.MethodPost, "/students", input), http.StatusForbidden, "forbidden")
+	response := coordinator.call(http.MethodPost, "/students", newStudentFor(&annaID, "Alice", "bachelor"))
+	require.Equal(t, http.StatusCreated, response.status, string(response.body))
+	alice := decode[studentOverview](t, response)
+	require.Equal(t, "User anna", alice.SupervisorName)
+	require.False(t, alice.CanEdit)
+
+	response = repoManager.call(http.MethodPost, "/students", newStudentFor(&annaID, "Bob", "master"))
+	require.Equal(t, http.StatusCreated, response.status, string(response.body))
+
+	require.Equal(t, []string{"Alice", "Bob"}, anna.listStudentNames("/students"))
+	update := newStudentFor(nil, "Alice", "bachelor").studentInput
+	requireError(t, coordinator.call(http.MethodPut, fmt.Sprintf("/students/%d", alice.ID), update), http.StatusNotFound, "not_found")
+}
+
+func TestNewStudentSupervisorRules(t *testing.T) {
+	testAPI := newTestAPI(t)
+	anna := testAPI.register("anna", roleSupervisor, nil)
+	annaID := anna.currentUserID()
+	boris := testAPI.register("boris", roleSupervisor, nil)
+	borisID := boris.currentUserID()
+	coordinator := testAPI.register("bachelors", roleCoordinator, streamOf("bachelor"))
+	coordinatorID := coordinator.currentUserID()
+	repoManager := testAPI.register("manager", roleRepoManager, nil)
+	missingUserID := int64(999999)
+
+	requireError(t, anna.call(http.MethodPost, "/students", newStudentFor(&borisID, "Alice", "bachelor")), http.StatusBadRequest, "invalid_input")
+	requireError(t, repoManager.call(http.MethodPost, "/students", newStudentFor(nil, "Alice", "bachelor")), http.StatusBadRequest, "invalid_input")
+	requireError(t, repoManager.call(http.MethodPost, "/students", newStudentFor(&coordinatorID, "Alice", "bachelor")), http.StatusBadRequest, "invalid_input")
+	requireError(t, repoManager.call(http.MethodPost, "/students", newStudentFor(&missingUserID, "Alice", "bachelor")), http.StatusBadRequest, "invalid_input")
+	requireError(t, coordinator.call(http.MethodPost, "/students", newStudentFor(&annaID, "Alice", "master")), http.StatusForbidden, "forbidden")
 	require.Empty(t, repoManager.listStudentNames("/students"))
+
+	// A supervisor may still name themselves explicitly.
+	response := anna.call(http.MethodPost, "/students", newStudentFor(&annaID, "Alice", "bachelor"))
+	require.Equal(t, http.StatusCreated, response.status, string(response.body))
+	require.True(t, decode[studentOverview](t, response).CanEdit)
+}
+
+func TestListSupervisors(t *testing.T) {
+	testAPI := newTestAPI(t)
+	boris := testAPI.register("boris", roleSupervisor, nil)
+	anna := testAPI.register("anna", roleSupervisor, nil)
+	coordinator := testAPI.register("bachelors", roleCoordinator, streamOf("bachelor"))
+	repoManager := testAPI.register("manager", roleRepoManager, nil)
+
+	for _, client := range []*apiClient{coordinator, repoManager} {
+		response := client.call(http.MethodGet, "/supervisors", nil)
+		require.Equal(t, http.StatusOK, response.status, string(response.body))
+		require.Equal(t, []supervisorOption{
+			{ID: anna.currentUserID(), DisplayName: "User anna"},
+			{ID: boris.currentUserID(), DisplayName: "User boris"},
+		}, decode[[]supervisorOption](t, response))
+	}
+	requireError(t, anna.call(http.MethodGet, "/supervisors", nil), http.StatusForbidden, "forbidden")
 }
 
 func TestStudentInputValidation(t *testing.T) {

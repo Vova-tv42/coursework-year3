@@ -58,6 +58,7 @@ func NewRouter(pool *pgxpool.Pool, jobs *river.Client[pgx.Tx], reposDir string, 
 			signedIn.Get("/students/{studentId}", s.getStudent)
 			signedIn.Put("/students/{studentId}", s.updateStudent)
 			signedIn.Delete("/students/{studentId}", s.deleteStudent)
+			signedIn.Get("/supervisors", s.listSupervisors)
 			signedIn.Get("/repos/{repoId}", s.getRepository)
 			signedIn.Post("/repos/{repoId}/analyze", s.analyzeRepository)
 			signedIn.Get("/repos/{repoId}/activity", s.getActivity)
