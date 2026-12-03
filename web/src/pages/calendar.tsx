@@ -3,16 +3,15 @@ import { parseISO } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
 import type { DateRange } from "react-day-picker";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import {
   api,
   calendarQuery,
   canEditGlobalSettings,
-  periodStreamLabels,
   queryClient,
   type CalendarPeriod,
-  type PeriodKind,
 } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -38,13 +37,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useCurrentUser } from "@/lib/hooks";
+import { useCurrentUser, useLanguage } from "@/lib/hooks";
+import { dayPickerLocales } from "@/lib/i18n";
 import { formatPeriodDates, toApiDate } from "@/lib/utils";
-
-const periodKindLabels: Record<PeriodKind, string> = {
-  work_start: "Work start",
-  practice: "Practice",
-};
 
 // parseISO reads "2027-04-01" as local midnight, so the picker shows the same day
 function toDateRange(period: CalendarPeriod): DateRange | undefined {
@@ -59,6 +54,7 @@ function PeriodDatesPicker({
   dates: DateRange | undefined;
   onChange: (dates: DateRange | undefined) => void;
 }) {
+  const language = useLanguage();
   const shownStartDate = dates?.from ? toApiDate(dates.from) : null;
   const shownEndDate = dates?.to ? toApiDate(dates.to) : shownStartDate;
 
@@ -70,7 +66,7 @@ function PeriodDatesPicker({
         }
       >
         <CalendarIcon />
-        {formatPeriodDates(shownStartDate, shownEndDate)}
+        {formatPeriodDates(shownStartDate, shownEndDate, language)}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
@@ -79,6 +75,7 @@ function PeriodDatesPicker({
           selected={dates}
           defaultMonth={dates?.from}
           onSelect={onChange}
+          locale={dayPickerLocales[language]}
         />
       </PopoverContent>
     </Popover>
@@ -86,6 +83,7 @@ function PeriodDatesPicker({
 }
 
 function EditablePeriodRow({ period }: { period: CalendarPeriod }) {
+  const { t } = useTranslation();
   const [name, setName] = useState(period.name);
   const [dates, setDates] = useState(() => toDateRange(period));
 
@@ -111,7 +109,7 @@ function EditablePeriodRow({ period }: { period: CalendarPeriod }) {
       );
       await queryClient.invalidateQueries({ queryKey: ["analysis"] });
       await queryClient.invalidateQueries({ queryKey: ["students"] });
-      toast.success("Period saved");
+      toast.success(t("calendar.periodSaved"));
     },
     onError: (error) => toast.error(error.message),
   });
@@ -122,12 +120,12 @@ function EditablePeriodRow({ period }: { period: CalendarPeriod }) {
         <Input
           value={name}
           maxLength={100}
-          aria-label="Period name"
+          aria-label={t("calendar.periodName")}
           onChange={(event) => setName(event.target.value)}
         />
       </TableCell>
-      <TableCell>{periodKindLabels[period.kind]}</TableCell>
-      <TableCell>{periodStreamLabels[period.stream]}</TableCell>
+      <TableCell>{t(`enums.periodKinds.${period.kind}`)}</TableCell>
+      <TableCell>{t(`enums.streams.${period.stream}`)}</TableCell>
       <TableCell>
         <PeriodDatesPicker dates={dates} onChange={setDates} />
       </TableCell>
@@ -136,7 +134,7 @@ function EditablePeriodRow({ period }: { period: CalendarPeriod }) {
           disabled={!hasChanges || save.isPending}
           onClick={() => save.mutate()}
         >
-          Save
+          {t("common.save")}
         </Button>
       </TableCell>
     </TableRow>
@@ -144,19 +142,23 @@ function EditablePeriodRow({ period }: { period: CalendarPeriod }) {
 }
 
 function ReadOnlyPeriodRow({ period }: { period: CalendarPeriod }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+
   return (
     <TableRow>
       <TableCell>{period.name}</TableCell>
-      <TableCell>{periodKindLabels[period.kind]}</TableCell>
-      <TableCell>{periodStreamLabels[period.stream]}</TableCell>
+      <TableCell>{t(`enums.periodKinds.${period.kind}`)}</TableCell>
+      <TableCell>{t(`enums.streams.${period.stream}`)}</TableCell>
       <TableCell>
-        {formatPeriodDates(period.startDate, period.endDate)}
+        {formatPeriodDates(period.startDate, period.endDate, language)}
       </TableCell>
     </TableRow>
   );
 }
 
 export function CalendarPage() {
+  const { t } = useTranslation();
   const user = useCurrentUser();
   const canEditCalendar = canEditGlobalSettings(user);
   const periods = useQuery(calendarQuery);
@@ -164,12 +166,10 @@ export function CalendarPage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Academic calendar</CardTitle>
+        <CardTitle>{t("calendar.title")}</CardTitle>
         <CardDescription>
-          Commits are compared with these dates by their day in the Europe/Kyiv
-          time zone. A practice period without dates gives no signal.
-          {!canEditCalendar &&
-            " Only coordinators and repository managers can change it."}
+          {t("calendar.description")}
+          {!canEditCalendar && ` ${t("calendar.readOnlyNote")}`}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -179,16 +179,16 @@ export function CalendarPage() {
           </Alert>
         )}
         {periods.isPending && (
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">{t("common.loading")}</p>
         )}
         {periods.isSuccess && (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Kind</TableHead>
-                <TableHead>Stream</TableHead>
-                <TableHead>Dates</TableHead>
+                <TableHead>{t("calendar.name")}</TableHead>
+                <TableHead>{t("calendar.kind")}</TableHead>
+                <TableHead>{t("common.stream")}</TableHead>
+                <TableHead>{t("common.dates")}</TableHead>
                 {canEditCalendar && <TableHead />}
               </TableRow>
             </TableHeader>

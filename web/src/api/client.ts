@@ -244,29 +244,8 @@ interface ErrorResponse {
   message: string;
 }
 
-export const roleLabels: Record<Role, string> = {
-  supervisor: "Supervisor",
-  coordinator: "Coordinator",
-  repo_manager: "Repository manager",
-};
-
-export const streamLabels: Record<Stream, string> = {
-  bachelor: "Bachelor",
-  master: "Master",
-};
-
-export const periodStreamLabels: Record<PeriodStream, string> = {
-  all: "All",
-  ...streamLabels,
-};
-
-export const statusLabels: Record<AnalysisStatus, string> = {
-  never: "Not analyzed",
-  queued: "Queued",
-  running: "Running",
-  done: "Done",
-  failed: "Failed",
-};
+export const roles: Role[] = ["supervisor", "coordinator", "repo_manager"];
+export const streams: Stream[] = ["bachelor", "master"];
 
 export const statusBadgeVariants: Record<
   AnalysisStatus,

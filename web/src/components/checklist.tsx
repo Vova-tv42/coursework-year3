@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import { checklistQuery, type ChecklistItemKey } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -20,13 +21,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-const itemLabels: Record<ChecklistItemKey, string> = {
-  code: "Project code",
-  explanatory_note: "Explanatory note",
-  presentation: "Presentation",
-  readme_deployment: "README",
-};
-
 // Code and README matches are obvious, but a reviewer should see which document was accepted
 const itemsWithShownFiles: ChecklistItemKey[] = [
   "explanatory_note",
@@ -34,18 +28,21 @@ const itemsWithShownFiles: ChecklistItemKey[] = [
 ];
 
 export function AdmissionBadge({ admitted }: { admitted: boolean }) {
+  const { t } = useTranslation();
+
   return admitted ? (
-    <Badge>Admitted</Badge>
+    <Badge>{t("checklist.admitted")}</Badge>
   ) : (
-    <Badge variant="destructive">Not admitted</Badge>
+    <Badge variant="destructive">{t("checklist.notAdmitted")}</Badge>
   );
 }
 
 export function Checklist({ repositoryId }: { repositoryId: number }) {
+  const { t } = useTranslation();
   const checklist = useQuery(checklistQuery(repositoryId));
 
   if (checklist.isPending)
-    return <p className="text-muted-foreground">Loading...</p>;
+    return <p className="text-muted-foreground">{t("common.loading")}</p>;
   if (checklist.isError) {
     return (
       <Alert variant="destructive">
@@ -56,19 +53,15 @@ export function Checklist({ repositoryId }: { repositoryId: number }) {
 
   if (!checklist.data.evaluated) {
     return (
-      <p className="text-muted-foreground">
-        The checklist is evaluated after the first successful analysis.
-      </p>
+      <p className="text-muted-foreground">{t("checklist.notEvaluated")}</p>
     );
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Defense checklist</CardTitle>
-        <CardDescription>
-          Checked on the latest state of the default branch.
-        </CardDescription>
+        <CardTitle>{t("checklist.title")}</CardTitle>
+        <CardDescription>{t("checklist.description")}</CardDescription>
         <CardAction>
           <AdmissionBadge admitted={checklist.data.admitted} />
         </CardAction>
@@ -77,15 +70,15 @@ export function Checklist({ repositoryId }: { repositoryId: number }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Item</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t("checklist.item")}</TableHead>
+              <TableHead>{t("checklist.status")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {checklist.data.items.map((item) => (
               <TableRow key={item.key}>
                 <TableCell className="whitespace-normal">
-                  <div>{itemLabels[item.key]}</div>
+                  <div>{t(`enums.checklistItems.${item.key}`)}</div>
                   {itemsWithShownFiles.includes(item.key) &&
                     item.files.map((file) => (
                       <div
@@ -98,9 +91,11 @@ export function Checklist({ repositoryId }: { repositoryId: number }) {
                 </TableCell>
                 <TableCell>
                   {item.found ? (
-                    <Badge variant="secondary">Found</Badge>
+                    <Badge variant="secondary">{t("checklist.found")}</Badge>
                   ) : (
-                    <Badge variant="destructive">Missing</Badge>
+                    <Badge variant="destructive">
+                      {t("checklist.missing")}
+                    </Badge>
                   )}
                 </TableCell>
               </TableRow>

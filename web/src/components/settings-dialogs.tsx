@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { Plus, Settings2, X } from "lucide-react";
 import { useState, type ComponentType, type ReactElement } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import {
@@ -72,6 +74,7 @@ function SettingsDialog<Name extends SettingName>({
   triggerContent,
   form: SettingForm,
 }: SettingsDialogProps<Name>) {
+  const { t } = useTranslation();
   const canEdit = canEditGlobalSettings(useCurrentUser());
   const [isOpen, setIsOpen] = useState(false);
   const setting = useQuery({ ...settingQuery(name), enabled: canEdit });
@@ -87,7 +90,7 @@ function SettingsDialog<Name extends SettingName>({
     onSuccess: (saved) => {
       applySavedSetting(saved);
       setIsOpen(false);
-      toast.success("Settings saved");
+      toast.success(t("settings.saved"));
     },
   });
 
@@ -95,7 +98,7 @@ function SettingsDialog<Name extends SettingName>({
     mutationFn: () => api.resetSetting(name),
     onSuccess: (saved) => {
       applySavedSetting(saved);
-      toast.success("Default settings restored");
+      toast.success(t("settings.defaultsRestored"));
     },
     onError: (error) => toast.error(error.message),
   });
@@ -120,7 +123,7 @@ function SettingsDialog<Name extends SettingName>({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {setting.isPending && (
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">{t("common.loading")}</p>
         )}
         {setting.isError && (
           <Alert variant="destructive">
@@ -148,14 +151,14 @@ function SettingsDialog<Name extends SettingName>({
             disabled={!canReset}
             onClick={() => reset.mutate()}
           >
-            Reset to defaults
+            {t("common.resetToDefaults")}
           </Button>
           <Button
             type="submit"
             form={formId}
             disabled={isBusy || !setting.isSuccess}
           >
-            Save
+            {t("common.save")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -163,51 +166,59 @@ function SettingsDialog<Name extends SettingName>({
   );
 }
 
-const chartSettingsButton = (
-  <Button variant="ghost" size="icon" title="Settings" />
-);
+function chartSettingsButton(t: TFunction) {
+  return <Button variant="ghost" size="icon" title={t("common.settings")} />;
+}
 
-const chartSettingsContent = (
-  <>
-    <Settings2 />
-    <span className="sr-only">Settings</span>
-  </>
-);
+function chartSettingsContent(t: TFunction) {
+  return (
+    <>
+      <Settings2 />
+      <span className="sr-only">{t("common.settings")}</span>
+    </>
+  );
+}
 
 export function JunkPatternsDialog() {
+  const { t } = useTranslation();
+
   return (
     <SettingsDialog
       name="junk-patterns"
-      title="Junk patterns"
-      description="Files matching these patterns are shown as junk and excluded from code statistics. Use glob patterns such as **/node_modules/**, or <binary> for every binary file."
+      title={t("settings.junkTitle")}
+      description={t("settings.junkDescription")}
       triggerButton={<Button variant="link" />}
-      triggerContent="Edit patterns"
+      triggerContent={t("settings.editPatterns")}
       form={JunkPatternsForm}
     />
   );
 }
 
 export function CommitSizesDialog() {
+  const { t } = useTranslation();
+
   return (
     <SettingsDialog
       name="commit-sizes"
-      title="Commit size settings"
-      description="Ranges of changed lines for the chart and the limit for large commits."
-      triggerButton={chartSettingsButton}
-      triggerContent={chartSettingsContent}
+      title={t("settings.commitSizesTitle")}
+      description={t("settings.commitSizesDescription")}
+      triggerButton={chartSettingsButton(t)}
+      triggerContent={chartSettingsContent(t)}
       form={CommitSizesForm}
     />
   );
 }
 
 export function RapidSeriesDialog() {
+  const { t } = useTranslation();
+
   return (
     <SettingsDialog
       name="rapid-series"
-      title="Rapid series settings"
-      description="Commits form a rapid series when they match any enabled rule."
-      triggerButton={chartSettingsButton}
-      triggerContent={chartSettingsContent}
+      title={t("settings.rapidSeriesTitle")}
+      description={t("settings.rapidSeriesDescription")}
+      triggerButton={chartSettingsButton(t)}
+      triggerContent={chartSettingsContent(t)}
       form={RapidSeriesForm}
     />
   );
@@ -226,6 +237,7 @@ function JunkPatternsForm({
   disabled,
   onSubmit,
 }: SettingFormProps<JunkPatternsSetting>) {
+  const { t } = useTranslation();
   const [rows, setRows] = useState<PatternRow[]>(() =>
     saved.patterns.map((value) => ({ id: nextRowId++, value })),
   );
@@ -260,7 +272,7 @@ function JunkPatternsForm({
             <Input
               value={row.value}
               disabled={disabled}
-              aria-label={`Pattern ${index + 1}`}
+              aria-label={t("settings.pattern", { index: index + 1 })}
               onChange={(event) => updateRow(row.id, event.target.value)}
             />
             <Button
@@ -268,7 +280,7 @@ function JunkPatternsForm({
               variant="ghost"
               size="icon"
               disabled={disabled}
-              aria-label={`Remove pattern ${index + 1}`}
+              aria-label={t("settings.removePattern", { index: index + 1 })}
               onClick={() => removeRow(row.id)}
             >
               <X />
@@ -276,9 +288,7 @@ function JunkPatternsForm({
           </Field>
         ))}
         {rows.length === 0 && (
-          <p className="text-muted-foreground">
-            No patterns: every file is counted in the statistics.
-          </p>
+          <p className="text-muted-foreground">{t("settings.noPatterns")}</p>
         )}
         <div>
           <Button
@@ -288,7 +298,7 @@ function JunkPatternsForm({
             onClick={addRow}
           >
             <Plus />
-            Add pattern
+            {t("settings.addPattern")}
           </Button>
         </div>
       </FieldGroup>
@@ -297,25 +307,30 @@ function JunkPatternsForm({
 }
 
 // Mirrors the server validation, so most mistakes are shown before saving
-function commitSizeRangesError(ranges: CommitSizeRange[]) {
-  if (ranges.length === 0) return "Add at least one range.";
+function commitSizeRangesError(ranges: CommitSizeRange[], t: TFunction) {
+  if (ranges.length === 0) return t("settings.noRanges");
 
   const openRanges = ranges.filter((range) => range.to === null);
-  if (openRanges.length > 1) return "Only one range can have no upper limit.";
+  if (openRanges.length > 1) return t("settings.severalOpenRanges");
 
   const reversedRange = ranges.find(
     (range) => range.to !== null && range.to < range.from,
   );
-  if (reversedRange)
-    return `Range ${formatRange(reversedRange)} ends before it starts.`;
+  if (reversedRange) {
+    return t("settings.reversedRange", { range: formatRange(reversedRange) });
+  }
 
   const sortedRanges = [...ranges].sort((a, b) => a.from - b.from);
   for (let i = 1; i < sortedRanges.length; i++) {
     const previous = sortedRanges[i - 1];
     const current = sortedRanges[i];
     const isOverlapping = previous.to === null || previous.to >= current.from;
-    if (isOverlapping)
-      return `Ranges ${formatRange(previous)} and ${formatRange(current)} overlap.`;
+    if (isOverlapping) {
+      return t("settings.overlappingRanges", {
+        first: formatRange(previous),
+        second: formatRange(current),
+      });
+    }
   }
 
   return null;
@@ -347,6 +362,7 @@ function CommitSizesForm({
   disabled,
   onSubmit,
 }: SettingFormProps<CommitSizeSettings>) {
+  const { t } = useTranslation();
   const [rows, setRows] = useState<RangeRow[]>(() =>
     saved.ranges.map((range) => ({
       id: nextRowId++,
@@ -384,7 +400,7 @@ function CommitSizesForm({
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const ranges = sortedByStart(rows).map(toRange);
-    const error = commitSizeRangesError(ranges);
+    const error = commitSizeRangesError(ranges, t);
     setValidationError(error);
     if (error) return;
 
@@ -398,11 +414,8 @@ function CommitSizesForm({
     <form id={formId} onSubmit={handleSubmit}>
       <FieldGroup>
         <FieldSet>
-          <FieldLegend>Ranges</FieldLegend>
-          <FieldDescription>
-            Changed lines from and to, both included. Leave the end empty for
-            the range without an upper limit.
-          </FieldDescription>
+          <FieldLegend>{t("settings.ranges")}</FieldLegend>
+          <FieldDescription>{t("settings.rangesDescription")}</FieldDescription>
           {/* Sorting on blur keeps the row in place while its start is typed */}
           <FieldGroup onBlur={() => setRows(sortedByStart)}>
             {rows.map((row, index) => (
@@ -414,7 +427,7 @@ function CommitSizesForm({
                   required
                   value={row.from}
                   disabled={disabled}
-                  aria-label={`Range ${index + 1} start`}
+                  aria-label={t("settings.rangeStart", { index: index + 1 })}
                   onChange={(event) =>
                     updateRow(row.id, { from: event.target.value })
                   }
@@ -425,9 +438,9 @@ function CommitSizesForm({
                   min={0}
                   step={1}
                   value={row.to}
-                  placeholder="No limit"
+                  placeholder={t("settings.noLimit")}
                   disabled={disabled}
-                  aria-label={`Range ${index + 1} end`}
+                  aria-label={t("settings.rangeEnd", { index: index + 1 })}
                   onChange={(event) =>
                     updateRow(row.id, { to: event.target.value })
                   }
@@ -437,7 +450,7 @@ function CommitSizesForm({
                   variant="ghost"
                   size="icon"
                   disabled={disabled}
-                  aria-label={`Remove range ${index + 1}`}
+                  aria-label={t("settings.removeRange", { index: index + 1 })}
                   onClick={() => removeRow(row.id)}
                 >
                   <X />
@@ -453,14 +466,14 @@ function CommitSizesForm({
               onClick={addRow}
             >
               <Plus />
-              Add range
+              {t("settings.addRange")}
             </Button>
           </div>
           <FieldError>{validationError}</FieldError>
         </FieldSet>
         <FieldSeparator />
         <FieldSet>
-          <FieldLegend>Large commits</FieldLegend>
+          <FieldLegend>{t("settings.largeCommits")}</FieldLegend>
           <RadioGroup
             value={largeCommitRule}
             disabled={disabled}
@@ -473,7 +486,7 @@ function CommitSizesForm({
             <Field orientation="horizontal">
               <RadioGroupItem value="largest-range" id="large-largest-range" />
               <FieldLabel htmlFor="large-largest-range">
-                Commits in the largest range
+                {t("settings.largestRange")}
                 {largestRangeRow &&
                   ` (${formatRange(toRange(largestRangeRow))})`}
               </FieldLabel>
@@ -481,7 +494,7 @@ function CommitSizesForm({
             <Field orientation="horizontal">
               <RadioGroupItem value="line-limit" id="large-line-limit" />
               <FieldLabel htmlFor="large-line-limit">
-                Commits with more changed lines than
+                {t("settings.lineLimit")}
               </FieldLabel>
               <Input
                 type="number"
@@ -490,7 +503,7 @@ function CommitSizesForm({
                 required={isLineLimitRule}
                 value={largeCommitLines}
                 disabled={disabled || !isLineLimitRule}
-                aria-label="Large commit line limit"
+                aria-label={t("settings.lineLimitLabel")}
                 className="w-28"
                 onChange={(event) => setLargeCommitLines(event.target.value)}
               />
@@ -523,6 +536,7 @@ function RapidSeriesRuleFields({
   disabled: boolean;
   onChange: (rule: RuleDraft) => void;
 }) {
+  const { t } = useTranslation();
   const areValuesDisabled = disabled || !rule.enabled;
 
   return (
@@ -538,7 +552,9 @@ function RapidSeriesRuleFields({
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor={`${id}-commits`}>Commits, at least</FieldLabel>
+          <FieldLabel htmlFor={`${id}-commits`}>
+            {t("settings.minCommits")}
+          </FieldLabel>
           <Input
             id={`${id}-commits`}
             type="number"
@@ -580,6 +596,7 @@ function RapidSeriesForm({
   disabled,
   onSubmit,
 }: SettingFormProps<RapidSeriesSettings>) {
+  const { t } = useTranslation();
   const [consecutiveRule, setConsecutiveRule] = useState<RuleDraft>({
     enabled: saved.consecutive.enabled,
     minCommits: String(saved.consecutive.minCommits),
@@ -596,7 +613,7 @@ function RapidSeriesForm({
     event.preventDefault();
     const isAnyRuleEnabled = consecutiveRule.enabled || windowRule.enabled;
     if (!isAnyRuleEnabled) {
-      setValidationError("Enable at least one rule.");
+      setValidationError(t("settings.noRuleEnabled"));
       return;
     }
 
@@ -620,8 +637,8 @@ function RapidSeriesForm({
       <FieldGroup>
         <RapidSeriesRuleFields
           id="consecutive"
-          title="Each commit soon after the previous one"
-          secondsLabel="Max gap in seconds"
+          title={t("settings.consecutiveTitle")}
+          secondsLabel={t("settings.maxGap")}
           rule={consecutiveRule}
           disabled={disabled}
           onChange={setConsecutiveRule}
@@ -629,8 +646,8 @@ function RapidSeriesForm({
         <FieldSeparator />
         <RapidSeriesRuleFields
           id="window"
-          title="Many commits in a short time"
-          secondsLabel="Window in seconds"
+          title={t("settings.windowTitle")}
+          secondsLabel={t("settings.window")}
           rule={windowRule}
           disabled={disabled}
           onChange={setWindowRule}

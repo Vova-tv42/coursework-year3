@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 
 import {
   commitSizesQuery,
@@ -24,32 +26,30 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useLanguage } from "@/lib/hooks";
+import { intlLocales } from "@/lib/i18n";
 import { firstLine, formatRange } from "@/lib/utils";
 import { CommitLink } from "@/pages/commit";
 
-const commitDateFormat = new Intl.DateTimeFormat("en-GB", {
+const commitDateFormatOptions: Intl.DateTimeFormatOptions = {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "Europe/Kyiv",
-});
+};
 
-const lineCountFormat = new Intl.NumberFormat("en-GB", {
-  maximumFractionDigits: 1,
-});
-
-function bucketChartOption(sizes: CommitSizeStats): ChartOption {
+function bucketChartOption(sizes: CommitSizeStats, t: TFunction): ChartOption {
   return {
     tooltip: { trigger: "axis" },
     grid: { left: 56, right: 24, bottom: 48 },
     xAxis: {
       type: "category",
-      name: "Lines",
+      name: t("commitSizes.lines"),
       data: sizes.buckets.map((bucket) => bucket.label),
     },
-    yAxis: { type: "value", name: "Commits", minInterval: 1 },
+    yAxis: { type: "value", name: t("common.commits"), minInterval: 1 },
     series: [
       {
-        name: "Commits",
+        name: t("common.commits"),
         type: "bar",
         data: sizes.buckets.map((bucket) => bucket.count),
       },
@@ -64,20 +64,29 @@ function LargeCommitsTable({
   repositoryId: number;
   commits: CommitSummary[];
 }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const commitDateFormat = new Intl.DateTimeFormat(
+    intlLocales[language],
+    commitDateFormatOptions,
+  );
+
   if (commits.length === 0) {
-    return <p className="text-muted-foreground">No large commits.</p>;
+    return (
+      <p className="text-muted-foreground">{t("commitSizes.noLargeCommits")}</p>
+    );
   }
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Date</TableHead>
-          <TableHead>SHA</TableHead>
-          <TableHead>Message</TableHead>
-          <TableHead>Author</TableHead>
-          <TableHead>Added</TableHead>
-          <TableHead>Deleted</TableHead>
+          <TableHead>{t("common.date")}</TableHead>
+          <TableHead>{t("common.sha")}</TableHead>
+          <TableHead>{t("common.message")}</TableHead>
+          <TableHead>{t("common.author")}</TableHead>
+          <TableHead>{t("common.added")}</TableHead>
+          <TableHead>{t("common.deleted")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -101,10 +110,15 @@ function LargeCommitsTable({
 }
 
 export function CommitSizes({ repositoryId }: { repositoryId: number }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const lineCountFormat = new Intl.NumberFormat(intlLocales[language], {
+    maximumFractionDigits: 1,
+  });
   const sizes = useQuery(commitSizesQuery(repositoryId));
 
   if (sizes.isPending)
-    return <p className="text-muted-foreground">Loading...</p>;
+    return <p className="text-muted-foreground">{t("common.loading")}</p>;
   if (sizes.isError) {
     return (
       <Alert variant="destructive">
@@ -115,9 +129,7 @@ export function CommitSizes({ repositoryId }: { repositoryId: number }) {
 
   if (sizes.data.nonMergeCommits === 0) {
     return (
-      <p className="text-muted-foreground">
-        The default branch has no commits except merges.
-      </p>
+      <p className="text-muted-foreground">{t("commitSizes.noCommits")}</p>
     );
   }
 
@@ -125,26 +137,29 @@ export function CommitSizes({ repositoryId }: { repositoryId: number }) {
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>Commit sizes</CardTitle>
+          <CardTitle>{t("commitSizes.title")}</CardTitle>
           <CardDescription>
-            {sizes.data.nonMergeCommits} commits without merges, mean{" "}
-            {lineCountFormat.format(sizes.data.mean)} and median{" "}
-            {lineCountFormat.format(sizes.data.median)} changed lines.
+            {t("commitSizes.description", {
+              count: sizes.data.nonMergeCommits,
+              mean: lineCountFormat.format(sizes.data.mean),
+              median: lineCountFormat.format(sizes.data.median),
+            })}
           </CardDescription>
           <CardAction>
             <CommitSizesDialog />
           </CardAction>
         </CardHeader>
         <CardContent>
-          <Chart option={bucketChartOption(sizes.data)} height={280} />
+          <Chart option={bucketChartOption(sizes.data, t)} height={280} />
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Large commits</CardTitle>
+          <CardTitle>{t("commitSizes.largeCommitsTitle")}</CardTitle>
           <CardDescription>
-            Commits with {formatRange(sizes.data.largeCommitRange)} changed
-            lines.
+            {t("commitSizes.largeCommitsDescription", {
+              range: formatRange(sizes.data.largeCommitRange),
+            })}
           </CardDescription>
         </CardHeader>
         <CardContent>

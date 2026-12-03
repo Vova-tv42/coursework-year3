@@ -6,6 +6,7 @@ import "diff2html/bundles/css/diff2html.min.css";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 
 import {
@@ -34,16 +35,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useTheme } from "@/lib/hooks";
+import { useLanguage, useTheme } from "@/lib/hooks";
+import { intlLocales } from "@/lib/i18n";
 import { cn, firstLine } from "@/lib/utils";
 
 const shortSHALength = 7;
 
-const commitDateFormat = new Intl.DateTimeFormat("en-GB", {
+const commitDateFormatOptions: Intl.DateTimeFormatOptions = {
   dateStyle: "medium",
   timeStyle: "medium",
   timeZone: "Europe/Kyiv",
-});
+};
 
 export function CommitLink({
   repositoryId,
@@ -67,12 +69,12 @@ function messageBody(message: string) {
 }
 
 function TouchedFilesTable({ commit }: { commit: CommitDetails }) {
+  const { t } = useTranslation();
+
   if (commit.files.length === 0) {
     return (
       <p className="text-muted-foreground">
-        {commit.isMerge
-          ? "Merge commits are not split into files. The diff below is against the first parent."
-          : "This commit does not change any files."}
+        {commit.isMerge ? t("commit.mergeNoFiles") : t("commit.noFiles")}
       </p>
     );
   }
@@ -81,9 +83,9 @@ function TouchedFilesTable({ commit }: { commit: CommitDetails }) {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Path</TableHead>
-          <TableHead>Added</TableHead>
-          <TableHead>Deleted</TableHead>
+          <TableHead>{t("common.path")}</TableHead>
+          <TableHead>{t("common.added")}</TableHead>
+          <TableHead>{t("common.deleted")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -93,7 +95,7 @@ function TouchedFilesTable({ commit }: { commit: CommitDetails }) {
               <div>{file.path}</div>
               {file.oldPath && (
                 <div className="text-muted-foreground">
-                  Renamed from {file.oldPath}
+                  {t("commit.renamedFrom", { path: file.oldPath })}
                 </div>
               )}
             </TableCell>
@@ -106,8 +108,10 @@ function TouchedFilesTable({ commit }: { commit: CommitDetails }) {
 }
 
 function LineCountCells({ file }: { file: CommitFile }) {
+  const { t } = useTranslation();
+
   if (file.isBinary) {
-    return <TableCell colSpan={2}>Binary file</TableCell>;
+    return <TableCell colSpan={2}>{t("commit.binaryFile")}</TableCell>;
   }
 
   return (
@@ -119,6 +123,7 @@ function LineCountCells({ file }: { file: CommitFile }) {
 }
 
 function FileCollapseButton({ fileHeader }: { fileHeader: HTMLElement }) {
+  const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   function toggleFileContent() {
@@ -133,7 +138,9 @@ function FileCollapseButton({ fileHeader }: { fileHeader: HTMLElement }) {
     <Button
       variant="ghost"
       size="icon-xs"
-      aria-label={isCollapsed ? "Expand file" : "Collapse file"}
+      aria-label={
+        isCollapsed ? t("commit.expandFile") : t("commit.collapseFile")
+      }
       onClick={toggleFileContent}
     >
       {isCollapsed ? <ChevronDown /> : <ChevronUp />}
@@ -187,13 +194,14 @@ function CommitDiffView({
   repositoryId: number;
   sha: string;
 }) {
+  const { t } = useTranslation();
   const diff = useQuery({
     ...commitDiffQuery(repositoryId, sha),
     staleTime: Infinity,
   });
 
   if (diff.isPending)
-    return <p className="text-muted-foreground">Loading...</p>;
+    return <p className="text-muted-foreground">{t("common.loading")}</p>;
   if (diff.isError) {
     return (
       <Alert variant="destructive">
@@ -203,16 +211,14 @@ function CommitDiffView({
   }
 
   if (diff.data.diff === "") {
-    return <p className="text-muted-foreground">The diff is empty.</p>;
+    return <p className="text-muted-foreground">{t("commit.emptyDiff")}</p>;
   }
 
   return (
     <div className="flex flex-col gap-4">
       {diff.data.truncated && (
         <Alert>
-          <AlertDescription>
-            The diff is larger than 2 MB, only its beginning is shown.
-          </AlertDescription>
+          <AlertDescription>{t("commit.truncatedDiff")}</AlertDescription>
         </Alert>
       )}
       <DiffContent diff={diff.data.diff} />
@@ -221,6 +227,12 @@ function CommitDiffView({
 }
 
 export function CommitPage() {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const commitDateFormat = new Intl.DateTimeFormat(
+    intlLocales[language],
+    commitDateFormatOptions,
+  );
   const { repoId = "", sha = "" } = useParams();
   const repositoryId = Number(repoId);
   const { data: commit } = useSuspenseQuery(commitQuery(repositoryId, sha));
@@ -233,8 +245,11 @@ export function CommitPage() {
         <CardHeader>
           <CardTitle>{firstLine(commit.message)}</CardTitle>
           <CardDescription>
-            {commit.sha.slice(0, shortSHALength)} by {commit.authorName},{" "}
-            {commitDateFormat.format(new Date(commit.authoredAt))}
+            {t("commit.description", {
+              sha: commit.sha.slice(0, shortSHALength),
+              author: commit.authorName,
+              date: commitDateFormat.format(new Date(commit.authoredAt)),
+            })}
           </CardDescription>
           <CardAction>
             <Link
@@ -242,13 +257,15 @@ export function CommitPage() {
               className={buttonVariants({ variant: "outline" })}
             >
               <ArrowLeft />
-              Repository
+              {t("commit.repository")}
             </Link>
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex gap-2">
-            {commit.isMerge && <Badge variant="secondary">Merge</Badge>}
+            {commit.isMerge && (
+              <Badge variant="secondary">{t("commit.merge")}</Badge>
+            )}
             <Badge variant="outline">
               +{commit.linesAdded} -{commit.linesDeleted}
             </Badge>
@@ -259,9 +276,9 @@ export function CommitPage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Touched files</CardTitle>
+          <CardTitle>{t("commit.touchedFiles")}</CardTitle>
           <CardDescription>
-            {commit.files.length} files changed in this commit.
+            {t("commit.filesChanged", { count: commit.files.length })}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -270,7 +287,7 @@ export function CommitPage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Diff</CardTitle>
+          <CardTitle>{t("commit.diff")}</CardTitle>
         </CardHeader>
         <CardContent>
           <CommitDiffView repositoryId={repositoryId} sha={sha} />

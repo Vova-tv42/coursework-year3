@@ -1,7 +1,9 @@
 import { createContext, useContext } from "react";
+import { useTranslation } from "react-i18next";
 import { useRouteLoaderData } from "react-router";
 
 import type { User } from "@/api/client";
+import type { Language } from "@/lib/i18n";
 
 export type Theme = "dark" | "light";
 
@@ -28,4 +30,9 @@ export function useCurrentUser() {
     throw new Error("useCurrentUser must be used inside the signed-in route");
 
   return user;
+}
+
+export function useLanguage(): Language {
+  const { i18n } = useTranslation();
+  return i18n.resolvedLanguage === "en" ? "en" : "uk";
 }

@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 
 import {
   activityQuery,
@@ -31,14 +33,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useLanguage } from "@/lib/hooks";
+import { intlLocales } from "@/lib/i18n";
 import { describeRapidSeriesRules, formatPeriodDates } from "@/lib/utils";
 import { CommitLink } from "@/pages/commit";
 
-const seriesTimeFormat = new Intl.DateTimeFormat("en-GB", {
+const seriesTimeFormatOptions: Intl.DateTimeFormatOptions = {
   dateStyle: "medium",
   timeStyle: "medium",
   timeZone: "Europe/Kyiv",
-});
+};
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -198,6 +202,7 @@ function setUpActivityChart(chart: ChartInstance) {
 function activityChartOption(
   days: DayActivity[],
   periods: PeriodActivity[],
+  t: TFunction,
 ): ChartOption {
   const allDays = withEmptyDays(days);
   const dates = allDays.map((day) => formatChartDate(day.date));
@@ -228,8 +233,18 @@ function activityChartOption(
       },
     ],
     yAxis: [
-      { type: "value", gridIndex: 0, name: "Commits", minInterval: 1 },
-      { type: "value", gridIndex: 1, name: "Changed lines", minInterval: 1 },
+      {
+        type: "value",
+        gridIndex: 0,
+        name: t("common.commits"),
+        minInterval: 1,
+      },
+      {
+        type: "value",
+        gridIndex: 1,
+        name: t("common.changedLines"),
+        minInterval: 1,
+      },
     ],
     dataZoom: [
       { type: "inside", xAxisIndex: [0, 1] },
@@ -246,7 +261,7 @@ function activityChartOption(
     ],
     series: [
       {
-        name: "Commits",
+        name: t("common.commits"),
         type: "line",
         symbol: "circle",
         showSymbol: true,
@@ -256,7 +271,7 @@ function activityChartOption(
         markArea: { data: bands, itemStyle: periodBandStyle },
       },
       {
-        name: "Changed lines",
+        name: t("common.changedLines"),
         type: "line",
         symbol: "circle",
         showSymbol: true,
@@ -274,19 +289,22 @@ function activityChartOption(
 }
 
 function PeriodsTable({ periods }: { periods: PeriodActivity[] }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+
   if (periods.length === 0) {
-    return <p className="text-muted-foreground">No calendar periods.</p>;
+    return <p className="text-muted-foreground">{t("activity.noPeriods")}</p>;
   }
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Period</TableHead>
-          <TableHead>Dates</TableHead>
-          <TableHead>Commits</TableHead>
-          <TableHead>Changed lines</TableHead>
-          <TableHead>Signals</TableHead>
+          <TableHead>{t("activity.period")}</TableHead>
+          <TableHead>{t("common.dates")}</TableHead>
+          <TableHead>{t("common.commits")}</TableHead>
+          <TableHead>{t("common.changedLines")}</TableHead>
+          <TableHead>{t("common.signals")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -294,13 +312,15 @@ function PeriodsTable({ periods }: { periods: PeriodActivity[] }) {
           <TableRow key={period.id}>
             <TableCell>{period.name}</TableCell>
             <TableCell>
-              {formatPeriodDates(period.startDate, period.endDate)}
+              {formatPeriodDates(period.startDate, period.endDate, language)}
             </TableCell>
             <TableCell>{period.commits}</TableCell>
             <TableCell>{period.linesChanged}</TableCell>
             <TableCell>
               {period.noActivitySignal && (
-                <Badge variant="destructive">No practice activity</Badge>
+                <Badge variant="destructive">
+                  {t("activity.noPracticeActivity")}
+                </Badge>
               )}
             </TableCell>
           </TableRow>
@@ -317,18 +337,27 @@ function RapidSeriesTable({
   repositoryId: number;
   rapidSeries: RapidSeries[];
 }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const seriesTimeFormat = new Intl.DateTimeFormat(
+    intlLocales[language],
+    seriesTimeFormatOptions,
+  );
+
   if (rapidSeries.length === 0) {
-    return <p className="text-muted-foreground">No rapid series found.</p>;
+    return (
+      <p className="text-muted-foreground">{t("activity.noRapidSeries")}</p>
+    );
   }
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Started</TableHead>
-          <TableHead>Ended</TableHead>
-          <TableHead>Commits</TableHead>
-          <TableHead>SHAs</TableHead>
+          <TableHead>{t("activity.started")}</TableHead>
+          <TableHead>{t("activity.ended")}</TableHead>
+          <TableHead>{t("common.commits")}</TableHead>
+          <TableHead>{t("activity.shas")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -360,11 +389,13 @@ function RapidSeriesTable({
 }
 
 export function ActivityChart({ repositoryId }: { repositoryId: number }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
   const activity = useQuery(activityQuery(repositoryId));
   const rapidSeriesSettings = useQuery(settingQuery("rapid-series"));
 
   if (activity.isPending)
-    return <p className="text-muted-foreground">Loading...</p>;
+    return <p className="text-muted-foreground">{t("common.loading")}</p>;
   if (activity.isError) {
     return (
       <Alert variant="destructive">
@@ -380,10 +411,11 @@ export function ActivityChart({ repositoryId }: { repositoryId: number }) {
       {hasCommits ? (
         <Card>
           <CardHeader>
-            <CardTitle>Activity per day</CardTitle>
+            <CardTitle>{t("activity.title")}</CardTitle>
             <CardDescription>
-              Days in the {activity.data.timeZone} time zone, by author date.
-              Shaded areas are calendar periods.
+              {t("activity.description", {
+                timeZone: activity.data.timeZone,
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -391,6 +423,7 @@ export function ActivityChart({ repositoryId }: { repositoryId: number }) {
               option={activityChartOption(
                 activity.data.days,
                 activity.data.periods,
+                t,
               )}
               height={500}
               onChartReady={setUpActivityChart}
@@ -398,17 +431,12 @@ export function ActivityChart({ repositoryId }: { repositoryId: number }) {
           </CardContent>
         </Card>
       ) : (
-        <p className="text-muted-foreground">
-          The default branch has no commits.
-        </p>
+        <p className="text-muted-foreground">{t("activity.noCommits")}</p>
       )}
       <Card>
         <CardHeader>
-          <CardTitle>Calendar periods</CardTitle>
-          <CardDescription>
-            Commits and changed lines inside each period of the student's
-            stream.
-          </CardDescription>
+          <CardTitle>{t("activity.periodsTitle")}</CardTitle>
+          <CardDescription>{t("activity.periodsDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           <PeriodsTable periods={activity.data.periods} />
@@ -417,11 +445,11 @@ export function ActivityChart({ repositoryId }: { repositoryId: number }) {
       {hasCommits && (
         <Card>
           <CardHeader>
-            <CardTitle>Rapid commit series</CardTitle>
+            <CardTitle>{t("activity.rapidSeriesTitle")}</CardTitle>
             <CardDescription>
               {rapidSeriesSettings.isSuccess &&
-                `${describeRapidSeriesRules(rapidSeriesSettings.data.value)} `}
-              This is a signal to look at, not a verdict.
+                `${describeRapidSeriesRules(rapidSeriesSettings.data.value, language)} `}
+              {t("activity.rapidSeriesNote")}
             </CardDescription>
             <CardAction>
               <RapidSeriesDialog />

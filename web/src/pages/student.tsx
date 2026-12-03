@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 
@@ -11,8 +13,6 @@ import {
   queryClient,
   repositoryQuery,
   statusBadgeVariants,
-  statusLabels,
-  streamLabels,
   studentQuery,
   type Repository,
 } from "@/api/client";
@@ -33,27 +33,32 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useLanguage } from "@/lib/hooks";
+import { intlLocales } from "@/lib/i18n";
 
 const statusPollIntervalMs = 2000;
 
-const dateTimeFormat = new Intl.DateTimeFormat("en-GB", {
+const dateTimeFormatOptions: Intl.DateTimeFormatOptions = {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "Europe/Kyiv",
-});
+};
 
-function formatDateTime(value: string | null | undefined) {
-  return value ? dateTimeFormat.format(new Date(value)) : "-";
-}
+type DateTimeFormatter = (value: string | null | undefined) => string;
 
-function hostingDescription(repository: Repository) {
+function hostingDescription(
+  repository: Repository,
+  t: TFunction,
+  formatDateTime: DateTimeFormatter,
+) {
   const hosting = repository.hosting;
-  if (!hosting?.available) return "Unavailable";
+  if (!hosting?.available) return t("student.hostingUnavailable");
 
   const lastPush = hosting.pushedAt
-    ? `, last push ${formatDateTime(hosting.pushedAt)}`
+    ? t("student.hostingLastPush", { date: formatDateTime(hosting.pushedAt) })
     : "";
-  return `GitHub, default branch ${hosting.defaultBranch ?? "-"}${lastPush}`;
+  const branch = hosting.defaultBranch ?? "-";
+  return `${t("student.hostingGitHub", { branch })}${lastPush}`;
 }
 
 async function refreshAfterAnalysis(studentId: string, repositoryId: number) {
@@ -67,13 +72,31 @@ async function refreshAfterAnalysis(studentId: string, repositoryId: number) {
 }
 
 function RepositoryDetails({ repository }: { repository: Repository }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const dateTimeFormat = new Intl.DateTimeFormat(
+    intlLocales[language],
+    dateTimeFormatOptions,
+  );
+  const formatDateTime: DateTimeFormatter = (value) =>
+    value ? dateTimeFormat.format(new Date(value)) : "-";
+
   const details = [
-    { label: "Clone URL", value: repository.cloneUrl },
-    { label: "Default branch", value: repository.defaultBranch ?? "-" },
-    { label: "Hosting", value: hostingDescription(repository) },
-    { label: "Last commit", value: formatDateTime(repository.lastCommitAt) },
+    { label: t("student.cloneUrl"), value: repository.cloneUrl },
     {
-      label: "Last analysis",
+      label: t("student.defaultBranch"),
+      value: repository.defaultBranch ?? "-",
+    },
+    {
+      label: t("student.hosting"),
+      value: hostingDescription(repository, t, formatDateTime),
+    },
+    {
+      label: t("common.lastCommit"),
+      value: formatDateTime(repository.lastCommitAt),
+    },
+    {
+      label: t("student.lastAnalysis"),
       value: formatDateTime(repository.analysisFinishedAt),
     },
   ];
@@ -91,6 +114,7 @@ function RepositoryDetails({ repository }: { repository: Repository }) {
 }
 
 function AnalysisResults({ repository }: { repository: Repository }) {
+  const { t } = useTranslation();
   const isInProgress = isAnalysisInProgress(repository.status);
   const hasNoResults =
     repository.status !== "done" && repository.lastCommitAt === null;
@@ -99,11 +123,11 @@ function AnalysisResults({ repository }: { repository: Repository }) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>No analysis results yet</CardTitle>
+          <CardTitle>{t("student.noResultsTitle")}</CardTitle>
           <CardDescription>
             {isInProgress
-              ? "The repository is being analyzed. Results appear here when the analysis finishes."
-              : "Press Analyze to read the history of the default branch."}
+              ? t("student.noResultsInProgress")
+              : t("student.noResultsIdle")}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -113,11 +137,17 @@ function AnalysisResults({ repository }: { repository: Repository }) {
   return (
     <Tabs defaultValue="activity">
       <TabsList>
-        <TabsTrigger value="activity">Activity</TabsTrigger>
-        <TabsTrigger value="commit-sizes">Commit sizes</TabsTrigger>
-        <TabsTrigger value="checklist">Checklist</TabsTrigger>
-        <TabsTrigger value="code-stats">Code statistics</TabsTrigger>
-        <TabsTrigger value="files">Files</TabsTrigger>
+        <TabsTrigger value="activity">{t("student.tabs.activity")}</TabsTrigger>
+        <TabsTrigger value="commit-sizes">
+          {t("student.tabs.commitSizes")}
+        </TabsTrigger>
+        <TabsTrigger value="checklist">
+          {t("student.tabs.checklist")}
+        </TabsTrigger>
+        <TabsTrigger value="code-stats">
+          {t("student.tabs.codeStats")}
+        </TabsTrigger>
+        <TabsTrigger value="files">{t("student.tabs.files")}</TabsTrigger>
       </TabsList>
       <TabsContent value="activity">
         <ActivityChart repositoryId={repository.id} />
@@ -139,6 +169,7 @@ function AnalysisResults({ repository }: { repository: Repository }) {
 }
 
 export function StudentPage() {
+  const { t } = useTranslation();
   const { studentId = "" } = useParams();
   const { data: student } = useSuspenseQuery(studentQuery(studentId));
   const repositoryId = student.repository.id;
@@ -182,33 +213,36 @@ export function StudentPage() {
         <CardHeader>
           <CardTitle>{student.fullName}</CardTitle>
           <CardDescription>
-            {streamLabels[student.stream]}, supervisor {student.supervisorName}
+            {t("student.description", {
+              stream: t(`enums.streams.${student.stream}`),
+              supervisor: student.supervisorName,
+            })}
           </CardDescription>
           <CardAction className="flex gap-2">
             <Link to="/" className={buttonVariants({ variant: "outline" })}>
               <ArrowLeft />
-              Students
+              {t("layout.students")}
             </Link>
             <Button
               disabled={isAnalyzeDisabled}
               onClick={() => analyze.mutate()}
             >
               <RefreshCw />
-              Analyze
+              {t("student.analyze")}
             </Button>
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div>
             <Badge variant={statusBadgeVariants[repository.status]}>
-              {statusLabels[repository.status]}
+              {t(`enums.statuses.${repository.status}`)}
             </Badge>
           </div>
           {repository.status === "failed" && (
             <Alert variant="destructive">
-              <AlertTitle>Analysis failed</AlertTitle>
+              <AlertTitle>{t("student.analysisFailed")}</AlertTitle>
               <AlertDescription>
-                {repository.statusReason ?? "Unknown reason"}
+                {repository.statusReason ?? t("student.unknownReason")}
               </AlertDescription>
             </Alert>
           )}

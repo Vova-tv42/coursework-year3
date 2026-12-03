@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import { codeStatsQuery, type LineCounts } from "@/api/client";
 import { JunkPatternsDialog } from "@/components/settings-dialogs";
@@ -20,20 +21,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useLanguage } from "@/lib/hooks";
+import { intlLocales } from "@/lib/i18n";
 
-const lineCategories: { key: keyof LineCounts; label: string }[] = [
-  { key: "code", label: "Code" },
-  { key: "comments", label: "Comments" },
-  { key: "docs", label: "Documentation" },
-  { key: "tests", label: "Tests" },
-  { key: "config", label: "Configuration" },
+const lineCategories: Exclude<keyof LineCounts, "total">[] = [
+  "code",
+  "comments",
+  "docs",
+  "tests",
+  "config",
 ];
-
-const numberFormat = new Intl.NumberFormat("en-GB");
 
 const sizeUnits = ["byte", "kilobyte", "megabyte", "gigabyte"];
 
-function formatBytes(bytes: number) {
+function formatBytes(bytes: number, locale: string) {
   let unitIndex = 0;
   let size = bytes;
   while (size >= 1024 && unitIndex < sizeUnits.length - 1) {
@@ -41,7 +42,7 @@ function formatBytes(bytes: number) {
     unitIndex++;
   }
 
-  return new Intl.NumberFormat("en-GB", {
+  return new Intl.NumberFormat(locale, {
     style: "unit",
     unit: sizeUnits[unitIndex],
     unitDisplay: "short",
@@ -50,10 +51,13 @@ function formatBytes(bytes: number) {
 }
 
 export function CodeStats({ repositoryId }: { repositoryId: number }) {
+  const { t } = useTranslation();
+  const locale = intlLocales[useLanguage()];
+  const numberFormat = new Intl.NumberFormat(locale);
   const codeStats = useQuery(codeStatsQuery(repositoryId));
 
   if (codeStats.isPending)
-    return <p className="text-muted-foreground">Loading...</p>;
+    return <p className="text-muted-foreground">{t("common.loading")}</p>;
   if (codeStats.isError) {
     return (
       <Alert variant="destructive">
@@ -69,33 +73,28 @@ export function CodeStats({ repositoryId }: { repositoryId: number }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Lines of code</CardTitle>
-          <CardDescription>
-            Non-blank lines at the latest state of the default branch, junk
-            excluded.
-          </CardDescription>
+          <CardTitle>{t("codeStats.linesTitle")}</CardTitle>
+          <CardDescription>{t("codeStats.linesDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead>Lines</TableHead>
+                <TableHead>{t("codeStats.category")}</TableHead>
+                <TableHead>{t("codeStats.lines")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {lineCategories.map((category) => (
-                <TableRow key={category.key}>
-                  <TableCell>{category.label}</TableCell>
-                  <TableCell>
-                    {numberFormat.format(lines[category.key])}
-                  </TableCell>
+                <TableRow key={category}>
+                  <TableCell>{t(`codeStats.categories.${category}`)}</TableCell>
+                  <TableCell>{numberFormat.format(lines[category])}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell>Total</TableCell>
+                <TableCell>{t("codeStats.total")}</TableCell>
                 <TableCell>{numberFormat.format(lines.total)}</TableCell>
               </TableRow>
             </TableFooter>
@@ -104,10 +103,19 @@ export function CodeStats({ repositoryId }: { repositoryId: number }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Junk</CardTitle>
+          <CardTitle>{t("codeStats.junkTitle")}</CardTitle>
           <CardDescription>
-            {numberFormat.format(junk.files)} files, {formatBytes(junk.bytes)},{" "}
-            {numberFormat.format(junk.lines)} lines.
+            {t("codeStats.junkSummary", {
+              files: t("codeStats.fileCount", {
+                count: junk.files,
+                formattedCount: numberFormat.format(junk.files),
+              }),
+              size: formatBytes(junk.bytes, locale),
+              lines: t("codeStats.lineCount", {
+                count: junk.lines,
+                formattedCount: numberFormat.format(junk.lines),
+              }),
+            })}
           </CardDescription>
           <CardAction>
             <JunkPatternsDialog />
@@ -115,12 +123,12 @@ export function CodeStats({ repositoryId }: { repositoryId: number }) {
         </CardHeader>
         <CardContent>
           {junk.files === 0 ? (
-            <p className="text-muted-foreground">No junk files found.</p>
+            <p className="text-muted-foreground">{t("codeStats.noJunk")}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Path</TableHead>
+                  <TableHead>{t("common.path")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -136,7 +144,10 @@ export function CodeStats({ repositoryId }: { repositoryId: number }) {
                 <TableFooter>
                   <TableRow>
                     <TableCell className="text-muted-foreground">
-                      And {numberFormat.format(hiddenSamplePaths)} more files
+                      {t("codeStats.moreFiles", {
+                        count: hiddenSamplePaths,
+                        formattedCount: numberFormat.format(hiddenSamplePaths),
+                      })}
                     </TableCell>
                   </TableRow>
                 </TableFooter>

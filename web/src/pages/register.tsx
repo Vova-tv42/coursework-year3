@@ -1,19 +1,22 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
 import {
   api,
   isApiErrorWithStatus,
   queryClient,
-  roleLabels,
-  streamLabels,
+  roles,
+  streams,
   type Role,
   type Stream,
 } from "@/api/client";
+import { LanguageSwitcher } from "@/components/layout";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -36,16 +39,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const roleItems = Object.entries(roleLabels).map(([value, label]) => ({
-  value: value as Role,
-  label,
-}));
-const streamItems = Object.entries(streamLabels).map(([value, label]) => ({
-  value: value as Stream,
-  label,
-}));
-
 export function RegisterPage() {
+  const { t } = useTranslation();
+  const roleItems = roles.map((value) => ({
+    value,
+    label: t(`enums.roles.${value}`),
+  }));
+  const streamItems = streams.map((value) => ({
+    value,
+    label: t(`enums.streams.${value}`),
+  }));
   const navigate = useNavigate();
   const [role, setRole] = useState<Role>("supervisor");
   const [stream, setStream] = useState<Stream>("bachelor");
@@ -77,14 +80,17 @@ export function RegisterPage() {
     <div className="flex min-h-svh items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>Create a Commit Radar account</CardTitle>
-          <CardDescription>The role cannot be changed later.</CardDescription>
+          <CardTitle>{t("auth.registerTitle")}</CardTitle>
+          <CardDescription>{t("auth.registerDescription")}</CardDescription>
+          <CardAction>
+            <LanguageSwitcher />
+          </CardAction>
         </CardHeader>
         <CardContent>
           <form id="register-form" onSubmit={handleSubmit}>
             <FieldGroup>
               <Field data-invalid={isEmailTaken}>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <FieldLabel htmlFor="email">{t("auth.email")}</FieldLabel>
                 <Input
                   id="email"
                   name="email"
@@ -100,7 +106,9 @@ export function RegisterPage() {
                 )}
               </Field>
               <Field>
-                <FieldLabel htmlFor="displayName">Display name</FieldLabel>
+                <FieldLabel htmlFor="displayName">
+                  {t("auth.displayName")}
+                </FieldLabel>
                 <Input
                   id="displayName"
                   name="displayName"
@@ -110,7 +118,7 @@ export function RegisterPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <FieldLabel htmlFor="password">{t("auth.password")}</FieldLabel>
                 <Input
                   id="password"
                   name="password"
@@ -122,7 +130,7 @@ export function RegisterPage() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="role">Role</FieldLabel>
+                <FieldLabel htmlFor="role">{t("auth.role")}</FieldLabel>
                 <Select
                   items={roleItems}
                   value={role}
@@ -144,7 +152,7 @@ export function RegisterPage() {
               </Field>
               {isCoordinator && (
                 <Field>
-                  <FieldLabel htmlFor="stream">Stream</FieldLabel>
+                  <FieldLabel htmlFor="stream">{t("common.stream")}</FieldLabel>
                   <Select
                     items={streamItems}
                     value={stream}
@@ -178,10 +186,10 @@ export function RegisterPage() {
             className="w-full"
             disabled={register.isPending}
           >
-            Register
+            {t("auth.register")}
           </Button>
           <Link to="/login" className={buttonVariants({ variant: "link" })}>
-            I already have an account
+            {t("auth.haveAccount")}
           </Link>
         </CardFooter>
       </Card>
