@@ -5,3 +5,5 @@ web/dist
 repos
 coverage.out
 e2e-fixtures
+web/test-results
+web/playwright-report

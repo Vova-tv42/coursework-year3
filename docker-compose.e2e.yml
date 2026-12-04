@@ -1,0 +1,44 @@
+name: commit-radar-e2e
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e
+      POSTGRES_DB: e2e
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U e2e -d e2e"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  fixtures:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM alpine:3.24
+        RUN apk add --no-cache git-daemon && git config --system safe.directory '*'
+    volumes:
+      - ./e2e-fixtures:/srv/git:ro
+    command: git daemon --reuseaddr --export-all --base-path=/srv/git /srv/git
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://e2e:e2e@postgres:5432/e2e?sslmode=disable
+      COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:8090:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      postgres:
+        condition: service_healthy
+      fixtures:
+        condition: service_started

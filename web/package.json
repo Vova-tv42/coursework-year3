@@ -9,7 +9,13 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "e2e": "bun run e2e:up && playwright test",
+    "e2e:ui": "bun run e2e:up && playwright test --ui",
+    "e2e:report": "playwright show-report",
+    "e2e:codegen": "bun run e2e:up && playwright test --project=seed && playwright codegen --target playwright-test --viewport-size \"1280,800\" http://localhost:8090",
+    "e2e:up": "cd .. && go run ./cmd/fixturegen -out e2e-fixtures > /dev/null && docker compose -f docker-compose.e2e.yml up --build --wait --force-recreate",
+    "e2e:down": "docker compose -f ../docker-compose.e2e.yml down"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -38,6 +44,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
+    "@playwright/test": "^1.65.2",
     "@rolldown/plugin-babel": "^0.2.3",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^24.13.3",
